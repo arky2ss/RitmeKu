@@ -87,6 +87,8 @@ ritmeku/
 ├── scheduler.php      # Semua logika: validasi, perhitungan jadwal, simulasi, blok garis waktu
 ├── assets/
 │   └── style.css      # Tampilan responsif
+├── bukti/             # Tangkapan layar bukti fitur berjalan (bagian 11)
+│   └── *.png
 └── README.md
 ```
 
@@ -323,3 +325,60 @@ Catatan:
 | Logika perhitungan dipisah | Ya, `scheduler.php` |
 | Tampilan bahasa Indonesia dan ramah HP | Ya |
 | README dan contoh hasil | Ya |
+
+## 11. Bukti fitur berjalan (tangkapan layar)
+
+Tangkapan layar di bawah diambil dari aplikasi yang benar-benar dijalankan dengan
+`php -S localhost:8000` pada PHP 8.5, lalu dirender memakai Chrome headless. Isian yang
+dipakai adalah data contoh dari bagian 6 (Kuliah 07:30–12:00 dan 13:00–16:00, target 7,5 jam,
+rencana tidur 01:00).
+
+### 11.1 Form terisi lewat tombol Isi Data Contoh
+
+![Form dengan data contoh](bukti/01-form-data-contoh.png)
+
+Tombol **Isi Data Contoh** mengisi dua kegiatan kuliah, durasi, target, dan rencana tidur 01:00.
+
+### 11.2 Hasil jadwal, garis waktu, dan simulasi (desktop)
+
+![Hasil jadwal ideal dan simulasi](bukti/02-hasil-jadwal.png)
+
+Hasil ini sama dengan hitungan manual di bagian 7: jam bangun **06:40**, jam tidur ideal
+**23:10**, sarapan 06:40–07:00, siap-siap 07:00–07:30, makan siang 12:30–12:50, mandi sore
+17:00–17:20, makan malam 19:00–19:20. Simulasi tidur 01:00 menghasilkan **5 jam 40 menit**,
+kurang **1 jam 50 menit**, dengan status **Kurang tidur** dan peringatan batas minimal 7 jam.
+
+### 11.3 Tampilan di HP (lebar 390 px)
+
+![Hasil jadwal pada layar HP](bukti/03-hasil-jadwal-hp.png)
+
+Form menjadi satu kolom, tombol menumpuk, tabel dan garis waktu bisa digeser ke samping tanpa
+membuat seluruh halaman melebar (lebar dokumen tetap 390 px, isi tabel digeser di dalam kartunya).
+
+### 11.4 Validasi input
+
+![Pesan kesalahan validasi](bukti/04-validasi.png)
+
+Jam tidak valid, durasi bukan angka, target 20 jam, dan rencana tidur salah format ditolak dengan
+pesan yang jelas, sementara isian lain tetap dipertahankan.
+
+### 11.5 Kegiatan melewati tengah malam
+
+![Kegiatan 22:00–01:00 dan peringatan bentrok](bukti/05-lewat-tengah-malam.png)
+
+Kegiatan **22:00–01:00** dihitung sebagai **3 jam** (bukan negatif), tampil sebagai dua bagian pada
+garis waktu, dan sistem memperingatkan bahwa kegiatan itu bertabrakan dengan waktu tidur ideal
+23:40–07:10.
+
+### 11.6 Ringkasan bukti per fitur
+
+| Fitur | Bukti |
+|---|---|
+| Tombol Isi Data Contoh | 11.1 |
+| Perhitungan jam bangun, tidur ideal, makan, mandi | 11.2 |
+| Tabel jadwal + tanda (+1 hari) | 11.2 dan 11.5 |
+| Garis waktu 24 jam berwarna | 11.2 dan 11.5 |
+| Simulasi rencana tidur dan peringatan | 11.2 |
+| Tampilan ramah HP | 11.3 |
+| Validasi input | 11.4 |
+| Dukungan waktu lewat tengah malam | 11.5 |
