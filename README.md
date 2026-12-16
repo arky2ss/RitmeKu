@@ -30,9 +30,16 @@ Aplikasi ini dipakai perorangan, tanpa akun. Cukup buka halaman, isi form, dan l
 
 ## 3. Fitur
 
-Fitur utama aplikasi ini hanya satu: **menyusun dan menyimulasikan jadwal harian**.
+Aplikasi ini punya tiga fitur yang saling melengkapi:
 
-### Input
+1. **Menyusun dan menyimulasikan jadwal harian** (fitur inti).
+2. **Menyimpan jadwal** dengan nama pilihan sendiri, maksimal 5 jadwal, bisa dibuka lagi
+   dan dihapus.
+3. **Mengunduh jadwal** sebagai berkas teks (`.txt`) atau CSV (`.csv`).
+
+### 3.1 Menyusun dan menyimulasikan jadwal
+
+#### Input
 
 - Daftar kegiatan tetap: nama, jam mulai, dan jam selesai (6 baris, boleh dikosongkan).
 - Target lama tidur (default **7,5 jam**).
@@ -41,7 +48,7 @@ Fitur utama aplikasi ini hanya satu: **menyusun dan menyimulasikan jadwal harian
 - Lama makan (default 20 menit).
 - Rencana tidur jam berapa untuk simulasi.
 
-### Proses
+#### Proses
 
 - Menyusun jadwal 24 jam: tidur, bangun, sarapan, siap-siap & perjalanan, makan siang,
   mandi sore, dan makan malam. Durasi mandi yang diisi dipakai untuk satu sesi mandi sore,
@@ -58,7 +65,7 @@ Fitur utama aplikasi ini hanya satu: **menyusun dan menyimulasikan jadwal harian
 - Mendukung waktu yang melewati tengah malam, misalnya kegiatan 22.00–01.00 atau tidur
   23.30–07.00.
 
-### Simulasi
+#### Simulasi
 
 - Pengguna memasukkan rencana jam tidur.
 - Ditampilkan perbandingan dengan jadwal ideal: jam tidur, jam bangun, lama tidur yang didapat,
@@ -71,7 +78,7 @@ Fitur utama aplikasi ini hanya satu: **menyusun dan menyimulasikan jadwal harian
   - kegiatan menabrak waktu tidur ideal,
   - tidak ada waktu kosong untuk makan atau mandi.
 
-### Tampilan
+#### Tampilan
 
 - Bahasa Indonesia.
 - Responsif dan nyaman di HP (form satu kolom, tabel bisa digeser, garis waktu bisa digeser).
@@ -79,12 +86,63 @@ Fitur utama aplikasi ini hanya satu: **menyusun dan menyimulasikan jadwal harian
 - Tombol **Isi Data Contoh** dan **Reset**.
 - Seluruh output dinamis dilindungi `htmlspecialchars()`.
 
+### 3.2 Simpan jadwal
+
+- Isi form seperti biasa, lalu beri nama pada bagian **Simpan jadwal** dan tekan tombol
+  **Simpan Jadwal**.
+- Jadwal disimpan ke satu berkas JSON di `data/jadwal.json` — tanpa database, jadi mudah
+  dipasang di hosting gratis. Folder `data/` dibuat otomatis bila belum ada.
+- Daftar **Jadwal tersimpan** di bawah form menampilkan nama, tanggal dibuat, dan jumlah
+  kegiatan tetap. Setiap baris punya tombol **Buka** dan **Hapus**.
+- **Buka** memuat kembali isian jadwal lalu menghitung ulang hasilnya (tabel, garis waktu,
+  simulasi), jadi bisa diunduh lagi atau diubah sebelum disimpan.
+- **Hapus** memakai konfirmasi browser sebelum jadwal dibuang dari daftar.
+- Setelah menyimpan, halaman dialihkan ke jadwal yang baru disimpan sehingga menekan
+  *refresh* tidak membuat data ganda.
+- Nama jadwal hanya disimpan bila seluruh isian jadwal lolos validasi. Nama yang hanya berisi
+  spasi dianggap kosong, dan spasi berlebih dirapikan.
+
+### 3.3 Unduh jadwal
+
+- Pada halaman hasil tersedia tombol **Unduh TXT** dan **Unduh CSV**.
+- TXT berisi ringkasan (jam bangun, jam tidur ideal, target, rencana tidur), tabel jadwal,
+  dan daftar peringatan.
+- CSV berisi kolom `Waktu, Kegiatan, Durasi` ditambah ringkasan di bagian bawah, siap dibuka
+  di Excel atau Google Sheets.
+- Form unduhan mengirim ulang isian jadwal ke `unduh.php`; di sana input divalidasi ulang
+  dengan fungsi yang sama seperti halaman utama. Format selain `txt`/`csv` atau jadwal yang
+  tidak valid ditolak dengan halaman galat (HTTP 400).
+
+### 3.4 Aturan batas dan validasi server
+
+Semua aturan diperiksa di PHP, bukan hanya atribut HTML (`maxlength`, `min`, `max`).
+
+| Aturan | Batas | Perilaku bila dilanggar |
+|---|---|---|
+| Nama jadwal | wajib, 1–60 karakter | penyimpanan ditolak dengan pesan kesalahan |
+| Jadwal tersimpan | maksimal 5 | jadwal ke-6 ditolak; pengguna diminta menghapus satu dulu |
+| Lama persiapan, mandi, makan | 0–600 menit | input ditolak |
+| Target lama tidur | 0,5–14 jam | input ditolak |
+| Format jam | `HH:MM` | input ditolak |
+| Format unduhan | hanya `txt` atau `csv` | halaman galat 400, berkas tidak dibuat |
+| Berkas data | satu berkas JSON | ditulis dengan kunci berkas (`LOCK_EX`) |
+
+Batas 60 karakter dihitung per karakter (UTF-8), bukan per byte, dan spasi di awal/akhir
+serta spasi ganda dirapikan lebih dulu.
+
 ## 4. Struktur folder
 
 ```
 ritmeku/
-├── index.php          # Form input + tampilan hasil (HTML)
-├── scheduler.php      # Semua logika: validasi, perhitungan jadwal, simulasi, blok garis waktu
+├── index.php          # Form input, tampilan hasil, simpan/buka/hapus jadwal (HTML)
+├── scheduler.php      # Logika: validasi, perhitungan jadwal, simulasi, blok garis waktu,
+│                      #          isi berkas TXT/CSV
+├── penyimpanan.php    # Penyimpanan JSON: simpan, muat, buka, hapus (maks 5 jadwal)
+├── unduh.php          # Endpoint unduh TXT/CSV dengan validasi ulang
+├── uji_bva.php        # Pengujian Analisis Nilai Batas untuk fitur simpan jadwal
+├── data/
+│   ├── .htaccess      # Menolak akses langsung ke berkas jadwal dari browser (Apache)
+│   └── jadwal.json    # Dibuat otomatis saat jadwal pertama disimpan
 ├── assets/
 │   └── style.css      # Tampilan responsif
 ├── bukti/             # Tangkapan layar bukti fitur berjalan (bagian 11)
@@ -95,9 +153,11 @@ ritmeku/
 Logika perhitungan dipisahkan dari tampilan:
 
 - `scheduler.php` tidak mencetak HTML. Isinya fungsi murni untuk mengolah menit dan menghasilkan
-  array hasil.
-- `index.php` hanya membaca hasil dari `scheduler.php` lalu menampilkannya dengan `e()`
-  (pembungkus `htmlspecialchars`).
+  array hasil, termasuk `unduh_teks()` dan `unduh_csv()`.
+- `penyimpanan.php` juga tidak mencetak HTML. Isinya fungsi baca/tulis berkas JSON dan
+  validasi nama jadwal.
+- `index.php` hanya membaca hasil dari kedua modul di atas lalu menampilkannya dengan `e()`
+  (pembungkus `htmlspecialchars`); `unduh.php` hanya mengirim berkas unduhan.
 
 ## 5. Cara menjalankan
 
@@ -131,7 +191,10 @@ Prasyarat: PHP 8 sudah terpasang dan perintah `php` tersedia di PATH.
 4. Buka browser ke <http://localhost:8000>.
 5. Hentikan server dengan `Ctrl + C`.
 
-Tidak ada proses instalasi database, migrasi, atau `composer install`.
+Tidak ada proses instalasi database, migrasi, atau `composer install`. Pastikan folder
+`data/` bisa ditulis oleh PHP (dibuat otomatis dengan izin `0775`; di hosting Linux biasanya
+cukup tanpa pengaturan tambahan). Berkas `data/jadwal.json` muncul setelah jadwal pertama
+disimpan dan tidak perlu dibuat manual.
 
 ## 6. Cara memakai data contoh
 
@@ -215,6 +278,18 @@ Hasil ini sudah dicocokkan dengan hitungan manual di atas dan sesuai.
 5. Tombol **Isi Data Contoh** membuka `index.php?contoh=1`; tombol **Reset** membuka
    `index.php` tanpa data.
 
+Alur tiga fitur tambahan:
+
+| Aksi | Permintaan | Yang terjadi |
+|---|---|---|
+| Simpan Jadwal | `POST index.php` dengan `aksi=simpan` | validasi form → validasi nama & batas 5 → tulis JSON → alihkan ke `index.php?buka=<id>&status=tersimpan` |
+| Buka | `GET index.php?buka=<id>` | muat JSON → normalisasi isian → hitung ulang jadwal → tampilkan |
+| Hapus | `POST index.php` dengan `aksi=hapus` | hapus satu entri JSON → alihkan ke `index.php?status=dihapus` |
+| Unduh | `POST unduh.php` dengan `format=txt`/`csv` | validasi ulang → kirim berkas dengan header `Content-Disposition` |
+
+Pesan status diambil dari kode yang dikenal (`tersimpan`, `dihapus`, `tidak_ditemukan`,
+`gagal_hapus`), jadi teks dari URL tidak pernah ditampilkan langsung.
+
 ### Perhitungan waktu (`scheduler.php`)
 
 Semua waktu diubah menjadi **menit** agar mudah dihitung:
@@ -249,13 +324,32 @@ Langkah penyusunan jadwal:
    dua bagian oleh `buat_blok`.
 8. Simulasikan rencana tidur, hitung kekurangan tidur, status, dan bentroknya.
 
+### Penyimpanan jadwal (`penyimpanan.php`)
+
+- `muat_semua_jadwal()` membaca `data/jadwal.json`; berkas yang tidak ada atau rusak
+  dianggap daftar kosong sehingga halaman tidak pernah gagal total.
+- `simpan_jadwal()` merapikan nama, menjalankan `validasi_nama_jadwal()`, menolak bila sudah
+  ada 5 jadwal, lalu menambahkan entri baru `{id, nama, dibuat, nilai}` di urutan teratas.
+- `hapus_jadwal()` menulis ulang berkas tanpa entri yang dihapus.
+- `nilai_form_tersimpan()` (di `scheduler.php`) mengubah kembali isian jadwal yang tersimpan
+  menjadi bentuk form yang aman, lalu `proses_nilai()` menghitung ulang hasilnya.
+- Berkas ditulis dengan `LOCK_EX` agar dua permintaan yang hampir bersamaan tidak saling
+  menimpa.
+
 ### Keamanan dan validasi
 
 - Semua input dicek: jam harus `HH:MM`, nama kegiatan wajib diisi bila jam diisi, durasi
-  0–600 menit, target tidur 0,5–14 jam.
+  0–600 menit, target tidur 0,5–14 jam, nama jadwal 1–60 karakter, maksimal 5 jadwal.
 - Semua teks yang berasal dari pengguna ditampilkan lewat `e()`, yaitu
   `htmlspecialchars(..., ENT_QUOTES, 'UTF-8')`, sehingga tag HTML tidak dieksekusi.
-- Tidak ada `eval`, query database, atau penyimpanan file dari input pengguna.
+- Nama jadwal dan isian yang dibaca dari JSON dinormalisasi lebih dulu, dan hanya berisi
+  teks (bukan struktur HTML) karena ditampilkan lewat `e()`.
+- Berkas `data/jadwal.json` tidak bisa diunduh langsung lewat browser di Apache karena
+  `data/.htaccess` menolak semua akses. Pada `php -S`, berkas JSON dapat diakses; untuk
+  pemakaian pribadi ini dapat diterima, tetapi untuk hosting sebaiknya tetap memakai Apache
+  atau menaruh folder data di luar document root.
+- Tidak ada `eval` maupun query database; satu-satunya berkas yang ditulis adalah
+  `data/jadwal.json`.
 
 ### Batasan yang disengaja
 
@@ -324,7 +418,12 @@ Catatan:
 | Peringatan bila tidak ada waktu kosong | Ya, item tidak dipaksakan |
 | Logika perhitungan dipisah | Ya, `scheduler.php` |
 | Tampilan bahasa Indonesia dan ramah HP | Ya |
+| Simpan jadwal: nama, maks 5, buka, hapus | Ya, `penyimpanan.php` + `data/jadwal.json` |
+| Unduh jadwal TXT dan CSV | Ya, `unduh.php` |
+| Validasi batas di server (bukan hanya HTML) | Ya |
 | README dan contoh hasil | Ya |
+| `php -l` semua file PHP | Ya, tanpa kesalahan sintaks |
+| Uji Analisis Nilai Batas (BVA) | Ya, `uji_bva.php`, 20 kasus lulus |
 
 ## 11. Bukti fitur berjalan (tangkapan layar)
 
@@ -382,3 +481,86 @@ garis waktu, dan sistem memperingatkan bahwa kegiatan itu bertabrakan dengan wak
 | Tampilan ramah HP | 11.3 |
 | Validasi input | 11.4 |
 | Dukungan waktu lewat tengah malam | 11.5 |
+
+## 12. Pengujian Analisis Nilai Batas (BVA) — fitur simpan jadwal
+
+Fitur yang diuji: **Simpan jadwal**. Ada dua batas angka yang diuji:
+
+1. Panjang nama jadwal: **1–60 karakter**.
+2. Jumlah jadwal tersimpan: **maksimal 5**.
+
+Nilai uji diambil tepat di bawah batas, tepat pada batas, dan tepat di atas batas, sesuai
+cara kerja BVA. Jalankan pengujian dengan:
+
+```bash
+php uji_bva.php
+```
+
+Skrip memakai berkas JSON sementara di folder temp sistem, jadi `data/jadwal.json` tidak
+tersentuh. Hasil pengujian terakhir pada PHP 8.5.11:
+
+### 12.1 Batas panjang nama (1–60 karakter)
+
+| # | Nilai uji | Posisi terhadap batas | Harapan | Hasil |
+|---|---|---|---|---|
+| 1 | 0 karakter (`""`) | di bawah batas bawah | ditolak | ditolak ✓ |
+| 2 | 5 spasi | 0 karakter efektif | ditolak | ditolak ✓ |
+| 3 | 1 karakter (`A`) | tepat batas bawah | diterima | diterima ✓ |
+| 4 | 2 karakter (`AB`) | tepat di atas batas bawah | diterima | diterima ✓ |
+| 5 | 59 karakter | tepat di bawah batas atas | diterima | diterima ✓ |
+| 6 | 60 karakter | tepat batas atas | diterima | diterima ✓ |
+| 7 | 60 karakter `é` | batas atas multibyte | diterima | diterima ✓ |
+| 8 | 61 karakter | tepat di atas batas atas | ditolak | ditolak ✓ |
+| 9 | 100 karakter | jauh di atas batas | ditolak | ditolak ✓ |
+
+Kasus tambahan (#10): nama `"   Jadwal   rapi   "` disimpan sebagai `"Jadwal rapi"` — spasi
+berlebih dirapikan, bukan ditolak.
+
+### 12.2 Batas jumlah jadwal (maksimal 5)
+
+| # | Skenario | Harapan | Hasil |
+|---|---|---|---|
+| 11 | Simpan jadwal ke-4 | diterima, total 4 | sesuai ✓ |
+| 12 | Simpan jadwal ke-5 | diterima, total 5 | sesuai ✓ |
+| 13 | Simpan jadwal ke-6 | ditolak, total tetap 5 | sesuai ✓ |
+| 14 | Hapus satu jadwal | berhasil | sesuai ✓ |
+| 15 | Simpan lagi setelah ada slot | diterima, total 5 | sesuai ✓ |
+
+### 12.3 Bukti jadwal bisa dibuka dan dihapus
+
+| # | Skenario | Hasil |
+|---|---|---|
+| 16 | Ambil jadwal berdasarkan id | ditemukan ✓ |
+| 17 | Isian ikut tersimpan (Kuliah 07:30) | sama ✓ |
+| 18 | Hapus jadwal tersebut | `true` ✓ |
+| 19 | Hapus dua kali | `false` ✓ |
+| 20 | Ambil id yang tidak ada | `null` ✓ |
+
+### 12.4 Ringkasan hasil
+
+```
+Total: 20 kasus, 20 lulus, 0 gagal.
+HASIL: SEMUA KASUS LULUS
+```
+
+Skrip keluar dengan kode `0` bila semua kasus lulus dan `1` bila ada yang gagal, sehingga
+bisa dipakai di pemeriksaan otomatis.
+
+### 12.5 Pemeriksaan ketiga fitur lewat HTTP
+
+Selain BVA, ketiga fitur dijalankan dengan `php -S localhost:8123` dan diuji memakai `curl`:
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `GET index.php` | 200, bagian Simpan jadwal dan Jadwal tersimpan tampil |
+| Susun jadwal data contoh | 200, jam bangun 06:40, tidur ideal 23:10, tidur 5 jam 40 menit |
+| Simpan jadwal bernama | 302 ke `index.php?buka=<id>&status=tersimpan` |
+| Buka jadwal tersimpan | 200, nama dan isian kembali, hasil dihitung ulang |
+| Simpan dengan nama 61 karakter | ditolak, pesan batas 60 karakter, data tidak bertambah |
+| Unduh CSV | 200, `Content-Type: text/csv`, header `attachment`, baris `Waktu,Kegiatan,Durasi` |
+| Unduh TXT | 200, ringkasan dan tabel jadwal |
+| Unduh dengan format `pdf` | 400, berkas tidak dibuat |
+| Hapus jadwal | 302 ke `index.php?status=dihapus`, data jadi kosong |
+
+Catatan: tangkapan layar di bagian 11 diambil sebelum fitur simpan dan unduh ditambahkan;
+bagian tersebut tetap berlaku untuk fitur penyusunan dan simulasi jadwal.

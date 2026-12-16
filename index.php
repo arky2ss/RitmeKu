@@ -5,23 +5,71 @@
  */
 
 require_once __DIR__ . '/scheduler.php';
+require_once __DIR__ . '/penyimpanan.php';
 
 $metodePost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
+$aksi = teks_post($metodePost ? $_POST : $_GET, 'aksi');
+
+$nilai = nilai_form_kosong();
+$galat = [];
+$hasil = null;
+$namaSimpan = '';
+$notifikasi = null;
+
+// Pesan status hanya diambil dari kode yang dikenal, bukan dari teks di URL.
+$pesanStatus = [
+    'tersimpan' => ['jenis' => 'sukses', 'pesan' => 'Jadwal berhasil disimpan dan dibuka kembali.'],
+    'dihapus' => ['jenis' => 'sukses', 'pesan' => 'Jadwal tersimpan sudah dihapus.'],
+    'tidak_ditemukan' => ['jenis' => 'danger', 'pesan' => 'Jadwal tersimpan tidak ditemukan. Mungkin sudah dihapus.'],
+    'gagal_hapus' => ['jenis' => 'danger', 'pesan' => 'Jadwal gagal dihapus. Coba lagi.'],
+];
+$status = teks_post($_GET, 'status');
+if (isset($pesanStatus[$status])) {
+    $notifikasi = $pesanStatus[$status];
+}
+
+if ($metodePost && $aksi === 'hapus') {
+    $berhasilHapus = hapus_jadwal(teks_post($_POST, 'id'));
+    header('Location: index.php?status=' . ($berhasilHapus ? 'dihapus' : 'gagal_hapus'));
+    exit;
+}
 
 if ($metodePost) {
     $proses = proses_form($_POST);
     $nilai = $proses['nilai'];
     $galat = $proses['galat'];
     $hasil = $proses['hasil'];
+
+    if ($aksi === 'simpan') {
+        $namaSimpan = teks_post($_POST, 'nama_jadwal');
+
+        // Simpan hanya bila jadwalnya valid, lalu buka kembali lewat alamat baru
+        // agar penyegaran halaman tidak menyimpan ganda.
+        if (!$galat) {
+            $simpan = simpan_jadwal($namaSimpan, $nilai);
+            if ($simpan['ok']) {
+                header('Location: index.php?buka=' . urlencode($simpan['id']) . '&status=tersimpan');
+                exit;
+            }
+            $galat[] = $simpan['galat'];
+            $namaSimpan = rapikan_nama_jadwal($namaSimpan);
+        }
+    }
+} elseif (($idBuka = teks_post($_GET, 'buka')) !== '') {
+    $jadwal = ambil_jadwal($idBuka);
+    if ($jadwal === null) {
+        header('Location: index.php?status=tidak_ditemukan');
+        exit;
+    }
+    $nilai = nilai_form_tersimpan($jadwal['nilai']);
+    $proses = proses_nilai($nilai);
+    $galat = $proses['galat'];
+    $hasil = $proses['hasil'];
 } elseif (isset($_GET['contoh'])) {
     $nilai = nilai_form_contoh();
-    $galat = [];
-    $hasil = null;
-} else {
-    $nilai = nilai_form_kosong();
-    $galat = [];
-    $hasil = null;
 }
+
+$daftarJadwal = muat_semua_jadwal();
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -46,6 +94,13 @@ if ($metodePost) {
 </header>
 
 <main class="bungkus">
+    <?php if ($notifikasi !== null): ?>
+        <div class="peringatan peringatan-<?= e($notifikasi['jenis']) ?> notifikasi" role="status">
+            <span class="ikon" aria-hidden="true"><?= $notifikasi['jenis'] === 'sukses' ? '✓' : '!' ?></span>
+            <p><?= e($notifikasi['pesan']) ?></p>
+        </div>
+    <?php endif; ?>
+
     <?php if ($galat): ?>
         <div class="kartu kotak-galat" role="alert">
             <h2>Ada input yang perlu diperbaiki</h2>
@@ -148,12 +203,70 @@ if ($metodePost) {
             </label>
         </section>
 
+        <section class="bagian-form">
+            <h2><span class="nomor">4</span> Simpan jadwal</h2>
+            <p class="petunjuk">
+                Beri nama jadwal ini lalu simpan. Jadwal tersimpan bisa dibuka lagi atau dihapus
+                dari daftar di bawah form.
+            </p>
+            <label class="input-rencana input-nama">
+                <span>Nama jadwal</span>
+                <input
+                    type="text"
+                    name="nama_jadwal"
+                    maxlength="60"
+                    placeholder="Contoh: Jadwal semester 1"
+                    value="<?= e($namaSimpan) ?>"
+                    autocomplete="off">
+            </label>
+            <p class="kecil">
+                Nama wajib diisi, <?= MAKS_PANJANG_NAMA ?> karakter maksimal.
+                Tersimpan: <?= count($daftarJadwal) ?> dari <?= MAKS_JADWAL ?> jadwal.
+            </p>
+        </section>
+
         <div class="aksi-form">
-            <button type="submit" class="tombol tombol-utama">Susun Jadwal</button>
-            <a class="tombol tombol-kedua" href="index.php?contoh=1">Isi Data Contoh</a>
+            <button type="submit" name="aksi" value="susun" class="tombol tombol-utama">Susun Jadwal</button>
+            <button type="submit" name="aksi" value="simpan" class="tombol tombol-kedua">Simpan Jadwal</button>
+            <a class="tombol tombol-ketiga" href="index.php?contoh=1">Isi Data Contoh</a>
             <a class="tombol tombol-ketiga" href="index.php">Reset</a>
         </div>
     </form>
+
+    <section class="kartu kartu-tersimpan">
+        <h2>Jadwal tersimpan (<?= count($daftarJadwal) ?> dari <?= MAKS_JADWAL ?>)</h2>
+        <?php if (!$daftarJadwal): ?>
+            <p class="kecil">
+                Belum ada jadwal tersimpan. Isi form, susun jadwal, lalu tekan
+                <strong>Simpan Jadwal</strong> dengan nama pilihanmu.
+            </p>
+        <?php else: ?>
+            <ul class="daftar-tersimpan">
+                <?php foreach ($daftarJadwal as $jadwal): ?>
+                    <li>
+                        <div class="info-tersimpan">
+                            <strong><?= e($jadwal['nama']) ?></strong>
+                            <span class="kecil">
+                                <?= e(tanggal_jadwal($jadwal)) ?> ·
+                                <?= jumlah_kegiatan_jadwal($jadwal) ?> kegiatan tetap
+                            </span>
+                        </div>
+                        <div class="aksi-tersimpan">
+                            <a class="tombol tombol-kecil tombol-kedua" href="index.php?buka=<?= e(urlencode($jadwal['id'])) ?>">Buka</a>
+                            <form method="post" action="index.php" onsubmit="return confirm('Hapus jadwal ini?');">
+                                <input type="hidden" name="aksi" value="hapus">
+                                <input type="hidden" name="id" value="<?= e($jadwal['id']) ?>">
+                                <button type="submit" class="tombol tombol-kecil tombol-hapus">Hapus</button>
+                            </form>
+                        </div>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+            <p class="kecil">
+                Batas penyimpanan <?= MAKS_JADWAL ?> jadwal. Hapus satu jadwal bila daftar sudah penuh.
+            </p>
+        <?php endif; ?>
+    </section>
 
     <?php if ($hasil !== null): ?>
         <section class="hasil" aria-live="polite">
@@ -339,6 +452,28 @@ if ($metodePost) {
                     sedangkan rencanamu menghasilkan <?= e(format_durasi($hasil['simulasi']['tidur_didapat'])) ?>.
                 </p>
             </div>
+
+            <form class="kartu kartu-unduh" method="post" action="unduh.php">
+                <h3>Unduh jadwal</h3>
+                <p class="kecil">
+                    Simpan jadwal ini sebagai berkas teks (.txt) atau CSV (.csv) yang bisa
+                    dibuka di Excel atau Google Sheets.
+                </p>
+                <?php foreach ($nilai['kegiatan'] as $baris): ?>
+                    <input type="hidden" name="nama[]" value="<?= e($baris['nama']) ?>">
+                    <input type="hidden" name="mulai[]" value="<?= e($baris['mulai']) ?>">
+                    <input type="hidden" name="selesai[]" value="<?= e($baris['selesai']) ?>">
+                <?php endforeach; ?>
+                <input type="hidden" name="prep" value="<?= e($nilai['prep']) ?>">
+                <input type="hidden" name="mandi" value="<?= e($nilai['mandi']) ?>">
+                <input type="hidden" name="makan" value="<?= e($nilai['makan']) ?>">
+                <input type="hidden" name="target" value="<?= e($nilai['target']) ?>">
+                <input type="hidden" name="rencana" value="<?= e($nilai['rencana']) ?>">
+                <div class="aksi-unduh">
+                    <button type="submit" name="format" value="txt" class="tombol tombol-kedua">Unduh TXT</button>
+                    <button type="submit" name="format" value="csv" class="tombol tombol-ketiga">Unduh CSV</button>
+                </div>
+            </form>
         </section>
     <?php endif; ?>
 </main>

@@ -132,12 +132,47 @@ function nilai_form_post(array $post): array
 }
 
 /**
+ * Menyusun nilai form dari jadwal tersimpan. Bentuknya sama dengan
+ * nilai_form_kosong(), jadi isian yang rusak tetap aman ditampilkan.
+ */
+function nilai_form_tersimpan(array $tersimpan): array
+{
+    $nilai = nilai_form_kosong();
+    $kegiatan = $tersimpan['kegiatan'] ?? [];
+
+    for ($i = 0; $i < JUMLAH_BARIS_KEGIATAN; $i++) {
+        $baris = is_array($kegiatan) && isset($kegiatan[$i]) && is_array($kegiatan[$i])
+            ? $kegiatan[$i]
+            : [];
+        foreach (['nama', 'mulai', 'selesai'] as $kunci) {
+            $isi = $baris[$kunci] ?? '';
+            $nilai['kegiatan'][$i][$kunci] = is_scalar($isi) ? (string) $isi : '';
+        }
+    }
+
+    foreach (['prep', 'mandi', 'makan', 'target', 'rencana'] as $kunci) {
+        $isi = $tersimpan[$kunci] ?? '';
+        $nilai[$kunci] = is_scalar($isi) ? (string) $isi : '';
+    }
+
+    return $nilai;
+}
+
+/**
  * Titik masuk utama: validasi seluruh input lalu susun jadwal.
  * Hasil: ['galat' => [...], 'nilai' => [...], 'hasil' => array|null]
  */
 function proses_form(array $post): array
 {
-    $nilai = nilai_form_post($post);
+    return proses_nilai(nilai_form_post($post));
+}
+
+/**
+ * Sama seperti proses_form(), tetapi menerima nilai form yang sudah berbentuk
+ * array (misalnya jadwal yang dibuka kembali dari penyimpanan).
+ */
+function proses_nilai(array $nilai): array
+{
     $galat = [];
     $kegiatan = [];
 
@@ -643,4 +678,71 @@ function buat_blok(array &$daftar, int $mulai, int $durasi, string $jenis, strin
         $sisa -= $panjang;
         $mulai = 0;
     }
+}
+
+/** Isi berkas teks (.txt) hasil unduhan dari jadwal yang sudah dihitung. */
+function unduh_teks(array $hasil): string
+{
+    $baris = [];
+    $baris[] = 'RitmeKu — Jadwal Harian';
+    $baris[] = 'Diunduh: ' . date('d-m-Y H:i');
+    $baris[] = str_repeat('=', 46);
+    $baris[] = 'Jam bangun      : ' . format_jam($hasil['bangun']);
+    $baris[] = 'Jam tidur ideal : ' . format_jam($hasil['tidur_ideal']);
+    $baris[] = 'Target tidur    : ' . format_durasi($hasil['target_menit']);
+    $baris[] = 'Rencana tidur   : ' . format_jam($hasil['simulasi']['rencana'])
+        . ' (' . format_durasi($hasil['simulasi']['tidur_didapat'])
+        . ', ' . $hasil['simulasi']['status'] . ')';
+    $baris[] = '';
+    $baris[] = 'JADWAL HARIAN';
+    $baris[] = str_repeat('-', 46);
+
+    foreach ($hasil['baris_jadwal'] as $r) {
+        $durasi = $r['durasi'] !== '' ? ' (' . $r['durasi'] . ')' : '';
+        $baris[] = $r['waktu'] . ' — ' . $r['nama'] . $durasi;
+    }
+
+    $baris[] = '';
+    $baris[] = 'CATATAN';
+    $baris[] = str_repeat('-', 46);
+    if ($hasil['peringatan']) {
+        foreach ($hasil['peringatan'] as $p) {
+            $baris[] = '- ' . $p['pesan'];
+        }
+    } else {
+        $baris[] = '- Tidak ada peringatan; jadwal tersusun tanpa bentrok.';
+    }
+    $baris[] = '';
+    $baris[] = 'Jadwal ini adalah saran, bukan pengganti nasihat kesehatan.';
+
+    return implode(PHP_EOL, $baris) . PHP_EOL;
+}
+
+/** Isi berkas CSV hasil unduhan, aman untuk dibuka di Excel atau Google Sheets. */
+function unduh_csv(array $hasil): string
+{
+    $berkas = fopen('php://temp', 'r+');
+    if ($berkas === false) {
+        return '';
+    }
+
+    fputcsv($berkas, ['Waktu', 'Kegiatan', 'Durasi'], ',', '"', '');
+    foreach ($hasil['baris_jadwal'] as $r) {
+        fputcsv($berkas, [$r['waktu'], $r['nama'], $r['durasi'] !== '' ? $r['durasi'] : '-'], ',', '"', '');
+    }
+
+    fputcsv($berkas, [], ',', '"', '');
+    fputcsv($berkas, ['Ringkasan', 'Nilai', ''], ',', '"', '');
+    fputcsv($berkas, ['Jam bangun', format_jam($hasil['bangun']), ''], ',', '"', '');
+    fputcsv($berkas, ['Jam tidur ideal', format_jam($hasil['tidur_ideal']), ''], ',', '"', '');
+    fputcsv($berkas, ['Target tidur', format_durasi($hasil['target_menit']), ''], ',', '"', '');
+    fputcsv($berkas, ['Rencana tidur', format_jam($hasil['simulasi']['rencana']), ''], ',', '"', '');
+    fputcsv($berkas, ['Lama tidur didapat', format_durasi($hasil['simulasi']['tidur_didapat']), ''], ',', '"', '');
+    fputcsv($berkas, ['Status', $hasil['simulasi']['status'], ''], ',', '"', '');
+
+    rewind($berkas);
+    $isi = stream_get_contents($berkas);
+    fclose($berkas);
+
+    return $isi === false ? '' : $isi;
 }
